@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fusebreak</title>
+<style>body{margin:0;background:#101c24;color:#f2e9d0;font:18px system-ui;overflow:hidden}div{position:fixed;left:24px;top:20px;max-width:22em}h1{color:#ffc83d;margin:0}button{font:inherit;font-weight:700;padding:14px 28px;background:#ffc83d;border:0;border-radius:8px}</style></head><body>
+<div><h1>Fusebreak</h1><p>Push off the floor and walls with your hands. Squeeze grip to carry a fuse. Put all seven in the gate box, then get out.</p><button id="b">Enter VR</button><p id="m"></p></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),UP=V(0,1,0);
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x101c24);scene.fog=new T.Fog(0x101c24,4,22);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,60),rig=new T.Group();rig.add(cam);scene.add(rig);cam.position.y=1.6;
+scene.add(new T.HemisphereLight(0x8fb4c9,0x2a2118,.55));const lamp=new T.PointLight(0xffe2a8,.9,12);scene.add(lamp);
+function mesh(g,c,x=0,y=0,z=0,glow){const m=new T.Mesh(g,glow?new T.MeshBasicMaterial({color:c}):new T.MeshLambertMaterial({color:c}));m.position.set(x,y,z);scene.add(m);return m}
+const boxes=[];function wall(x,z,w,d,h=3,c=0x4d6470){mesh(new T.BoxGeometry(w,h,d),c,x,h/2,z);const b={min:V(x-w/2,0,z-d/2),max:V(x+w/2,h,z+d/2)};boxes.push(b);return b}
+mesh(new T.BoxGeometry(24,.2,24),0x33403a,0,-.1,0);
+wall(0,-12.5,24,1);wall(0,12.5,24,1);wall(-12.5,0,1,24);wall(12.5,0,1,24);
+[[-6,-5,2,2],[5,-6,4,1],[-7,4,1,5],[6,3,2,2],[0,-2,3,1],[1,6,5,1]].forEach(a=>wall(...a,2.4,0x6b5a48));
+const gate=mesh(new T.BoxGeometry(3,2.6,.3),0x9a3b2e,0,1.3,-11.8);
+const socket=mesh(new T.BoxGeometry(.6,.6,.4),0xffc83d,2.3,.7,-11.7,true);
+const cv=document.createElement('canvas');cv.width=512;cv.height=128;const cx=cv.getContext('2d'),tex=new T.CanvasTexture(cv);
+const sign=new T.Mesh(new T.PlaneGeometry(4,1),new T.MeshBasicMaterial({map:tex}));sign.position.set(0,3.2,-11.9);scene.add(sign);
+function say(s){cx.fillStyle='#101c24';cx.fillRect(0,0,512,128);cx.fillStyle='#ffc83d';cx.font='bold 48px sans-serif';cx.textAlign='center';cx.fillText(s,256,80);tex.needsUpdate=true}
+const fuses=[[-10,-9],[10,-8],[-10,9],[10,9],[-3,2],[4,-9],[0,9]].map(p=>({m:mesh(new T.CylinderGeometry(.07,.07,.3,10),0x6ff0ff,0,0,0,true),home:V(p[0],.2,p[1])}));
+const mon=new T.Group();scene.add(mon);
+const body=mesh(new T.SphereGeometry(.55,16,12),0x2b1533);mon.add(body);body.scale.y=1.6;
+[-.18,.18].forEach(x=>mon.add(mesh(new T.SphereGeometry(.08),0xff3b30,x,.35,.5,true)));
+const hands=['left','right'].map(n=>({n,m:mesh(new T.SphereGeometry(.07,12,8),0xf2a65a),pos:V(),anchor:null,normal:V(),held:null,grip:false}));
+let vel=V(),count,state,timer,turned=false;
+function reset(msg){count=0;state='play';timer=10;vel.set(0,0,0);rig.position.set(0,0,0);rig.rotation.y=0;mon.position.set(0,.9,-9);gate.position.y=1.3;
+fuses.forEach(f=>{f.done=false;f.m.visible=true;f.m.position.copy(f.home)});hands.forEach(h=>{h.anchor=h.held=null});say(msg||'Fuses 0 / 7')}
+reset();
+// Push a sphere out of floor and boxes; returns surface normal if it touched
+function collide(p,r){let n=null;if(p.y<r){p.y=r;n=V(0,1,0)}
+for(const b of boxes){const q=p.clone().clamp(b.min,b.max),d=p.clone().sub(q),l=d.length();
+if(l>0&&l<r){d.divideScalar(l);p.copy(q).addScaledVector(d,r);n=d}
+else if(l===0){const o=[[p.x-b.min.x,V(-1,0,0)],[b.max.x-p.x,V(1,0,0)],[p.z-b.min.z,V(0,0,-1)],[b.max.z-p.z,V(0,0,1)],[b.max.y-p.y,V(0,1,0)]].sort((a,c)=>a[0]-c[0])[0];p.addScaledVector(o[1],o[0]+r);n=o[1]}}return n}
+const world=p=>V(p.x,p.y,p.z).applyAxisAngle(UP,rig.rotation.y).add(rig.position);
+let last=0;
+R.setAnimationLoop((t,frame)=>{const dt=Math.min((t-last)/1000,.033)||.016;last=t;
+const ref=R.xr.getReferenceSpace(),pose=frame&&frame.getViewerPose(ref);
+if(pose){const hp=pose.transform.position,start=rig.position.clone(),push=V();let touching=0;
+ vel.y-=7*dt;rig.position.addScaledVector(vel,dt);
+ for(const src of frame.session.inputSources){const h=hands.find(a=>a.n===src.handedness);if(!h||!src.gripSpace)continue;
+  const gp=frame.getPose(src.gripSpace,ref);if(!gp)continue;const c=gp.transform.position,pad=src.gamepad;
+  const local=V(hp.x+(c.x-hp.x)*1.4,hp.y+(c.y-hp.y)*1.4,hp.z+(c.z-hp.z)*1.4);
+  h.pos.copy(world(local));h.grip=!!(pad&&pad.buttons[1]&&pad.buttons[1].pressed);
+  if(h.anchor&&h.pos.clone().sub(h.anchor).dot(h.normal)>.03)h.anchor=null;
+  if(!h.anchor){const p=h.pos.clone(),n=collide(p,.07);if(n){h.anchor=p;h.normal.copy(n)}}
+  if(h.anchor){push.add(h.anchor.clone().sub(h.pos));touching++}
+  if(h.n==='right'&&pad){const x=pad.axes[2]||0;if(Math.abs(x)>.7&&!turned){const before=world(hp);rig.rotation.y-=Math.sign(x)*Math.PI/4;rig.position.add(before.sub(world(hp)));hands.forEach(a=>a.anchor=null);turned=true}if(Math.abs(x)<.3)turned=false}
+ }
+ if(touching)rig.position.add(push.divideScalar(touching));
+ const head=world(hp);if(head.y<.9){rig.position.y+=.9-head.y;head.y=.9;if(vel.y<0)vel.y=0;if(!touching)vel.multiplyScalar(.9)}
+ const fixed=head.clone();collide(fixed,.25);rig.position.add(fixed.sub(head));
+ if(touching)vel.copy(rig.position).sub(start).divideScalar(dt).clampLength(0,5);
+ const now=world(hp);lamp.position.copy(now);
+ hands.forEach(h=>{const p=h.anchor||h.pos;h.m.position.copy(p);
+  if(h.grip&&!h.held)h.held=fuses.find(f=>!f.done&&f.m.position.distanceTo(p)<.35&&!hands.some(a=>a.held===f))||null;
+  if(h.held){h.held.m.position.copy(p);if(!h.grip){const f=h.held;h.held=null;
+   if(f.m.position.distanceTo(socket.position)<1){f.done=true;f.m.visible=false;count++;say(count<7?`Fuses ${count} / 7`:'Gate open. Run!')}
+   else{collide(f.m.position,.15);f.m.position.y=.2}}}});
+ if(count===7){gate.position.y=Math.min(4.5,gate.position.y+dt);if(state==='play'&&now.z<-11&&Math.abs(now.x)<1.5&&gate.position.y>3){state='end';timer=6;say('You escaped!')}}
+ timer-=dt;
+ if(state==='end'){if(timer<0)reset()}
+ else if(timer<0){const d=V(now.x-mon.position.x,0,now.z-mon.position.z);
+  if(d.length()<.8&&now.y<2.6){state='end';timer=4;say('It got you')}
+  else{mon.position.addScaledVector(d.normalize(),(1.1+count*.15)*dt);const n=collide(mon.position,.55);if(n)mon.position.addScaledVector(V(-n.z,0,n.x),(1.1+count*.15)*dt);mon.position.y=.9;mon.rotation.y=Math.atan2(d.x,d.z)}}
+}
+R.render(scene,cam)});
+const btn=document.getElementById('b'),msg=document.getElementById('m');
+btn.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);reset()}catch(e){msg.textContent='VR did not start. Open this page from its https web address in your headset browser.'}};
+</script></body></html>
