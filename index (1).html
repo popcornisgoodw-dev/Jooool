@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fusebreak</title>
+<style>body{margin:0;background:#063a4f;color:#f2e9d0;font:18px system-ui;overflow:hidden}div{position:fixed;left:24px;top:20px;max-width:22em}h1{color:#ffc83d;margin:0}button{font:inherit;font-weight:700;padding:14px 28px;background:#ffc83d;border:0;border-radius:8px}</style></head><body>
+<div><h1>Fusebreak</h1><p>Push off the floor and walls with your hands. Squeeze grip to carry a fuse. Put all seven in the gate box, then get out.</p><button id="b">Enter VR</button><p id="m"></p></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),UP=V(0,1,0);
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x063a4f);scene.fog=new T.Fog(0x063a4f,3,20);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,60),rig=new T.Group();rig.add(cam);scene.add(rig);cam.position.y=1.6;
+scene.add(new T.HemisphereLight(0x9fe8ff,0x1d3b33,.8));const lamp=new T.PointLight(0xffe2a8,.9,12);scene.add(lamp);
+function mesh(g,c,x=0,y=0,z=0,glow){const m=new T.Mesh(g,glow?new T.MeshBasicMaterial({color:c}):new T.MeshLambertMaterial({color:c}));m.position.set(x,y,z);scene.add(m);return m}
+const boxes=[];function wall(x,z,w,d,h=3,c=0x24545a){mesh(new T.BoxGeometry(w,h,d),c,x,h/2,z);const b={min:V(x-w/2,0,z-d/2),max:V(x+w/2,h,z+d/2)};boxes.push(b);return b}
+mesh(new T.BoxGeometry(24,.2,24),0xb59d6a,0,-.1,0);
+wall(0,-12.5,24,1);wall(0,12.5,24,1);wall(-12.5,0,1,24);wall(12.5,0,1,24);
+[[-6,-5,2,2],[5,-6,4,1],[-7,4,1,5],[6,3,2,2],[0,-2,3,1],[1,6,5,1]].forEach(a=>wall(...a,2.4,0x3f5f63));
+const gate=mesh(new T.BoxGeometry(3,2.6,.3),0x8a5a34,0,1.3,-11.8);
+const socket=mesh(new T.BoxGeometry(.6,.6,.4),0xffc83d,2.3,.7,-11.7,true);
+const cv=document.createElement('canvas');cv.width=512;cv.height=128;const cx=cv.getContext('2d'),tex=new T.CanvasTexture(cv);
+const sign=new T.Mesh(new T.PlaneGeometry(4,1),new T.MeshBasicMaterial({map:tex}));sign.position.set(0,3.2,-11.9);scene.add(sign);
+function say(s){cx.fillStyle='#063a4f';cx.fillRect(0,0,512,128);cx.fillStyle='#ffc83d';cx.font='bold 48px sans-serif';cx.textAlign='center';cx.fillText(s,256,80);tex.needsUpdate=true}
+const fuses=[[-10,-9],[10,-8],[-10,9],[10,9],[-3,2],[4,-9],[0,9]].map(p=>({m:mesh(new T.CylinderGeometry(.07,.07,.3,10),0x6ff0ff,0,0,0,true),home:V(p[0],.2,p[1])}));
+
+// ---------- models ----------
+const ball=(p,r,c,x,y,z,sx=1,sy=1,sz=1,glow)=>{const m=mesh(new T.SphereGeometry(r,14,10),c,x,y,z,glow);m.scale.set(sx,sy,sz);p.add(m);return m};
+const cone=(p,r,h,c,x,y,z,rx=0,rz=0)=>{const m=mesh(new T.ConeGeometry(r,h,8),c,x,y,z);m.rotation.set(rx,0,rz);p.add(m);return m};
+function paw(){const g=new T.Group();scene.add(g);ball(g,.07,0x7a4a2b,0,0,0,1,.7,1.1);ball(g,.05,0xd9a577,0,-.025,0,1,.5,1);
+[-.045,-.015,.015,.045].forEach(x=>ball(g,.018,0xd9a577,x,-.01,-.085,1,1,2));ball(g,.022,0xd9a577,.075,-.01,-.02,1,1,1.6);return g}
+function monkey(){const g=new T.Group();scene.add(g);const fur=0x7a4a2b,skin=0xd9a577;
+ball(g,.26,fur,0,.6,0,1,1.25,.85);ball(g,.17,skin,0,.57,.13,1,1.25,.6);
+const head=new T.Group();head.position.y=1.08;g.add(head);ball(head,.2,fur,0,0,0);ball(head,.13,skin,0,-.06,.13,1.2,.8,.8);
+[-1,1].forEach(i=>{ball(head,.08,fur,i*.21,.03,0,1,1,.4);ball(head,.05,skin,i*.21,.03,.03,1,1,.4);ball(head,.03,0x111111,i*.07,.04,.19);
+ball(g,.09,fur,i*.15,.22,0,1,2.2,1);ball(g,.08,skin,i*.15,.04,.07,1,.6,1.6)});
+ball(head,.29,0xbdf3ff,0,0,0).material=new T.MeshLambertMaterial({color:0xbdf3ff,transparent:true,opacity:.22});
+const arms=[0,1].map(()=>{const a=mesh(new T.CylinderGeometry(.05,.06,1,8),fur);g.add(a);return a}),paws=[paw(),paw()];paws.forEach(p=>g.add(p));return{g,head,arms,paws}}
+const buddy=monkey();buddy.g.position.set(2.5,0,-1.2);
+function pose2(i,p){const s=V(i?.22:-.22,.8,0),d=p.clone().sub(s);buddy.paws[i].position.copy(p);const a=buddy.arms[i];a.position.copy(s).addScaledVector(d,.5);a.scale.y=d.length();a.quaternion.setFromUnitVectors(UP,d.normalize())}
+pose2(0,V(-.4,.4,.2));pose2(1,V(.4,.4,.2));
+function angler(){const g=new T.Group();scene.add(g);ball(g,.55,0x2b1f3d,0,0,0,1,.95,1.15);ball(g,.4,0x12060c,0,-.14,.38,1.1,.55,.8);
+for(let i=-3;i<=3;i++){cone(g,.035,.16,0xf4efd8,i*.1,.02,.68-Math.abs(i)*.03,Math.PI);cone(g,.035,.14,0xf4efd8,i*.09,-.3,.66-Math.abs(i)*.03)}
+[-1,1].forEach(i=>{ball(g,.11,0xfff27a,i*.24,.25,.5,1,1,1,true);ball(g,.045,0x000000,i*.24,.25,.6,1,1,1,true);cone(g,.18,.45,0x5b3b78,i*.62,-.05,-.05,0,-i*1.57)});
+cone(g,.02,.6,0x5b3b78,0,.75,.25,.7);ball(g,.09,0x8dfff0,0,.98,.48,1,1,1,true);
+const tail=new T.Group();tail.position.z=-.6;g.add(tail);cone(tail,.3,.5,0x5b3b78,0,0,-.2,1.57).scale.x=.2;return{g,tail}}
+function shark(){const g=new T.Group();scene.add(g);ball(g,.4,0x6d8796,0,0,0,.85,.85,2.5);ball(g,.36,0xdfe8e8,0,-.09,.08,.8,.65,2.4);
+cone(g,.2,.55,0x6d8796,0,.48,-.05,-.4).scale.x=.25;
+[-1,1].forEach(i=>{ball(g,.05,0x000000,i*.26,.08,.68,1,1,1,true);cone(g,.16,.6,0x6d8796,i*.52,-.1,.15,0,-i*1.9).scale.z=.25});
+for(let i=-3;i<=3;i++)cone(g,.03,.11,0xffffff,i*.055,-.19,.82-Math.abs(i)*.03,Math.PI);
+const tail=new T.Group();tail.position.z=-.95;g.add(tail);[[.3,-.5],[-.22,-2.5]].forEach(a=>cone(tail,.14,.65,0x6d8796,0,a[0],-.15,a[1]).scale.x=.2);return{g,tail}}
+const mons=[{...angler(),need:0,speed:1.1,home:V(0,1,-9)},{...shark(),need:3,speed:1.6,home:V(-9,1.3,0)}];
+// ---------- reef ----------
+const rnd=(a,b)=>a+Math.random()*(b-a),weeds=[],bubbles=[];
+boxes.slice(4).forEach(b=>{for(let i=0;i<7;i++){const m=mesh(new T.DodecahedronGeometry(rnd(.25,.45)),0x4f6b66,rnd(b.min.x,b.max.x),rnd(.2,2.3),rnd(b.min.z,b.max.z))}});
+for(let i=0;i<60;i++){const h=rnd(.6,2.2),w=mesh(new T.ConeGeometry(.08,h,5),0x2f9e5b,rnd(-11.5,11.5),h/2,rnd(-11.5,11.5));weeds.push(w)}
+for(let i=0;i<30;i++){const g=new T.Group();g.position.set(rnd(-11,11),0,rnd(-11,11));scene.add(g);const c=[0xff6f61,0xff9ecb,0xffb347,0x9d7bff][i%4];
+for(let j=0;j<4;j++)cone(g,.07,rnd(.3,.7),c,rnd(-.2,.2),.22,rnd(-.2,.2),Math.PI+rnd(-.5,.5),rnd(-.5,.5))}
+for(let i=0;i<70;i++)bubbles.push(mesh(new T.SphereGeometry(rnd(.015,.05),6,4),0xc9f6ff,rnd(-11,11),rnd(0,4),rnd(-11,11),true));
+const sub_=new T.Group();sub_.position.set(-8,.9,-6);sub_.rotation.set(0,.6,.25);scene.add(sub_);ball(sub_,1,0xc9a227,0,0,0,1,1,2.6);ball(sub_,.5,0xc9a227,0,1,0);
+[-1,0,1].forEach(z=>ball(sub_,.22,0x9ff4ff,.95,.1,z,.4,1,1,true));
+const hands=['left','right'].map(n=>({n,m:paw(),pos:V(),anchor:null,normal:V(),held:null,grip:false}));
+let vel=V(),count,state,timer,turned=false;
+function reset(msg){count=0;state='play';timer=10;vel.set(0,0,0);rig.position.set(0,0,0);rig.rotation.y=0;mons.forEach(m=>m.g.position.copy(m.home));gate.position.y=1.3;
+fuses.forEach(f=>{f.done=false;f.m.visible=true;f.m.position.copy(f.home)});hands.forEach(h=>{h.anchor=h.held=null});say(msg||'Fuses 0 / 7')}
+reset();
+// Push a sphere out of floor and boxes; returns surface normal if it touched
+function collide(p,r){let n=null;if(p.y<r){p.y=r;n=V(0,1,0)}
+for(const b of boxes){const q=p.clone().clamp(b.min,b.max),d=p.clone().sub(q),l=d.length();
+if(l>0&&l<r){d.divideScalar(l);p.copy(q).addScaledVector(d,r);n=d}
+else if(l===0){const o=[[p.x-b.min.x,V(-1,0,0)],[b.max.x-p.x,V(1,0,0)],[p.z-b.min.z,V(0,0,-1)],[b.max.z-p.z,V(0,0,1)],[b.max.y-p.y,V(0,1,0)]].sort((a,c)=>a[0]-c[0])[0];p.addScaledVector(o[1],o[0]+r);n=o[1]}}return n}
+const world=p=>V(p.x,p.y,p.z).applyAxisAngle(UP,rig.rotation.y).add(rig.position);
+let last=0;
+R.setAnimationLoop((t,frame)=>{const dt=Math.min((t-last)/1000,.033)||.016;last=t;
+const ref=R.xr.getReferenceSpace(),pose=frame&&frame.getViewerPose(ref);
+if(pose){const hp=pose.transform.position,start=rig.position.clone(),push=V();let touching=0;
+ vel.y-=4*dt;vel.multiplyScalar(1-.5*dt);rig.position.addScaledVector(vel,dt);
+ for(const src of frame.session.inputSources){const h=hands.find(a=>a.n===src.handedness);if(!h||!src.gripSpace)continue;
+  const gp=frame.getPose(src.gripSpace,ref);if(!gp)continue;const c=gp.transform.position,pad=src.gamepad;
+  const local=V(hp.x+(c.x-hp.x)*1.4,hp.y+(c.y-hp.y)*1.4,hp.z+(c.z-hp.z)*1.4);
+  h.pos.copy(world(local));const o=gp.transform.orientation;h.m.quaternion.setFromAxisAngle(UP,rig.rotation.y).multiply(new T.Quaternion(o.x,o.y,o.z,o.w));
+  const i=h.n==='left'?0:1;pose2(i,V((c.x-hp.x)*1.4,1.08+(c.y-hp.y)*1.4,-(c.z-hp.z)*1.4));h.grip=!!(pad&&pad.buttons[1]&&pad.buttons[1].pressed);
+  if(h.anchor&&h.pos.clone().sub(h.anchor).dot(h.normal)>.02)h.anchor=null;
+  if(!h.anchor){const p=h.pos.clone(),n=collide(p,.07);if(n){h.anchor=p;h.normal.copy(n)}}
+  if(h.anchor){push.add(h.anchor.clone().sub(h.pos));touching++}
+  if(h.n==='right'&&pad){const x=pad.axes[2]||0;if(Math.abs(x)>.7&&!turned){const before=world(hp);rig.rotation.y-=Math.sign(x)*Math.PI/4;rig.position.add(before.sub(world(hp)));hands.forEach(a=>a.anchor=null);turned=true}if(Math.abs(x)<.3)turned=false}
+ }
+ if(touching)rig.position.add(push.divideScalar(touching));
+ const head=world(hp);if(head.y<1.15){rig.position.y+=1.15-head.y;head.y=1.15;if(vel.y<0)vel.y=0;if(!touching)vel.multiplyScalar(.9)}
+ const fixed=head.clone();collide(fixed,.25);rig.position.add(fixed.sub(head));
+ if(touching)vel.lerp(rig.position.clone().sub(start).divideScalar(dt).multiplyScalar(1.15),.5).clampLength(0,6);
+ const now=world(hp);lamp.position.copy(now);
+ hands.forEach(h=>{const p=h.anchor||h.pos;h.m.position.copy(p);
+  if(h.grip&&!h.held)h.held=fuses.find(f=>!f.done&&f.m.position.distanceTo(p)<.35&&!hands.some(a=>a.held===f))||null;
+  if(h.held){h.held.m.position.copy(p);if(!h.grip){const f=h.held;h.held=null;
+   if(f.m.position.distanceTo(socket.position)<1){f.done=true;f.m.visible=false;count++;say(count<7?`Fuses ${count} / 7`:'Gate open. Run!')}
+   else{collide(f.m.position,.15);f.m.position.y=.2}}}});
+ if(count===7){gate.position.y=Math.min(4.5,gate.position.y+dt);if(state==='play'&&now.z<-11&&Math.abs(now.x)<1.5&&gate.position.y>3){state='end';timer=6;say('You escaped!')}}
+ timer-=dt;
+ if(state==='end'){if(timer<0)reset()}
+ else if(timer<0){for(const m of mons){if(count<m.need)continue;const p=m.g.position,d=V(now.x-p.x,0,now.z-p.z),sp=(m.speed+count*.1)*dt;
+  if(d.length()<.8&&now.y<2.6){state='end';timer=4;say('It got you');break}
+  d.normalize();p.addScaledVector(d,sp);const n=collide(p,.55);if(n)p.addScaledVector(V(-n.z,0,n.x),sp);p.y=m.home.y;m.g.rotation.y=Math.atan2(d.x,d.z)}}
+}
+const sec=t/1000;mons.forEach(m=>{m.g.visible=count>=m.need;m.tail.rotation.y=Math.sin(sec*6)*.4});
+weeds.forEach((w,i)=>w.rotation.z=Math.sin(sec+i)*.12);bubbles.forEach(b=>{b.position.y=(b.position.y+dt*.5)%4});
+R.render(scene,cam)});
+const btn=document.getElementById('b'),msg=document.getElementById('m');
+btn.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);reset()}catch(e){msg.textContent='VR did not start. Open this page from its https web address in your headset browser.'}};
+</script></body></html>
